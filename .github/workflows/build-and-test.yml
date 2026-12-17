@@ -1,0 +1,50 @@
+name: Build, Test & Verify Integrity on main
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify SHA-256 Checksums
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "CHECKSUMS.sha256") {
+            $lines = Get-Content "CHECKSUMS.sha256" | Where-Object { $_.Trim() -ne "" -and -not $_.StartsWith("#") }
+            foreach ($line in $lines) {
+              $parts = $line -split '\s+', 2
+              $expected = $parts[0].ToLowerInvariant()
+              $relPath = $parts[1].Trim()
+              if (-not (Test-Path $relPath)) { throw "Missing checksummed file: $relPath" }
+              $actual = (Get-FileHash -Path $relPath -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $expected) { throw "SHA-256 mismatch for $relPath (expected $expected, got $actual)" }
+            }
+            Write-Host "Verified $($lines.Count) file SHA-256 checksums."
+          }
+
+      - name: Build BrinkPad (Release | x64)
+        shell: cmd
+        run: |
+          "%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe" "BrinkPad\BrinkPad.csproj" /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:DebugType=none /p:DebugSymbols=false /m /nologo /v:minimal
+
+      - name: Run BrinkPad Automated Unit Tests
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "Tests\Run-Tests.ps1"
+
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrinkPad-x64-Release
+          path: BrinkPad/bin/x64/Release/BrinkPad.exe
+          if-no-files-found: error
