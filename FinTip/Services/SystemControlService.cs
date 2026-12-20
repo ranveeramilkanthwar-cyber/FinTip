@@ -77,6 +77,8 @@ namespace FinTip.Services
         private double _liveSlideVolume = 0.5;
         private long _lastSlideAdjustTicks;
         private double _fallbackKeyAccumulator;
+        private double _scrollWheelAccumulator;
+        private long _lastScrollTicks;
         private bool _disposed;
 
         public bool VolumeEndpointAvailable
@@ -202,6 +204,41 @@ namespace FinTip.Services
                 }
                 return appliedTarget;
             }
+        }
+
+        /// <summary>
+        /// Converts smooth normalized edge delta into high-resolution mouse wheel scroll steps
+        /// (1200 wheel units per full edge traversal) so Vertical Scroll glides smoothly.
+        /// </summary>
+        public int ScrollVerticalByDelta(double deltaNormalized, bool isInitialFrame)
+        {
+            long now = Environment.TickCount;
+            bool stale = unchecked((uint)now - (uint)_lastScrollTicks) > 450;
+            if (isInitialFrame || stale)
+            {
+                _scrollWheelAccumulator = 0.0;
+            }
+            _lastScrollTicks = now;
+
+            // Full edge height (~1.0) = 1200 wheel units (10 standard notches)
+            _scrollWheelAccumulator += deltaNormalized * 1200.0;
+            int wheelDelta = (int)Math.Truncate(_scrollWheelAccumulator);
+            if (Math.Abs(wheelDelta) >= 12)
+            {
+                _scrollWheelAccumulator -= wheelDelta;
+                SendMouseWheel(wheelDelta);
+                return wheelDelta;
+            }
+            return 0;
+        }
+
+        private static void SendMouseWheel(int wheelDelta)
+        {
+            var inputs = new NativeMethods.INPUT[1];
+            inputs[0].type = NativeMethods.INPUT_MOUSE;
+            inputs[0].U.mi.dwFlags = NativeMethods.MOUSEEVENTF_WHEEL;
+            inputs[0].U.mi.mouseData = unchecked((uint)wheelDelta);
+            NativeMethods.SendInput(1, inputs, Marshal.SizeOf(typeof(NativeMethods.INPUT)));
         }
 
         public bool GetMuted()

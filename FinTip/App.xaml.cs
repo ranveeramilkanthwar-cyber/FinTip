@@ -13,8 +13,6 @@ namespace FinTip
 {
     public partial class App : Application
     {
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
-
         private Mutex _instanceMutex;
         private EventWaitHandle _showSettingsEvent;
         private RegisteredWaitHandle _showSettingsWaitHandle;
@@ -129,6 +127,7 @@ namespace FinTip
                 _backlight,
                 SetPauseMode,
                 OpenSettingsWindow,
+                ApplyEffectiveConfiguration,
                 ExitApplication);
 
             _tray = new TrayIconManager(
@@ -154,20 +153,31 @@ namespace FinTip
 
         private void OnTouchFrameReceived(object sender, TouchFrame frame)
         {
-            _lastTouchFrameElapsedMs = _clock.ElapsedMilliseconds;
+            long now = NativeMethods.GetMonotonicMs();
+            _lastTouchFrameElapsedMs = now;
             _touchActive = frame != null && frame.Contacts != null && frame.Contacts.Count > 0;
+            if (frame != null && frame.TimestampMs <= 0)
+            {
+                frame.TimestampMs = now;
+            }
             _engine.ProcessFrame(frame);
         }
 
         private void OnTickTimer(object sender, EventArgs e)
         {
-            long now = _clock.ElapsedMilliseconds;
+            long now = NativeMethods.GetMonotonicMs();
 
-            // Watchdog: if touchpad stopped reporting mid-touch (sleep/driver reset), flush lift-off cleanly
-            if (_touchActive && (now - _lastTouchFrameElapsedMs) > 220)
+            // Watchdog: only flush lift-off if touchpad stopped reporting for >1800ms (driver reset/sleep),
+            // so stationary 460ms corner long-presses and mid-slide pauses are never cut off.
+            if (_touchActive && (now - _lastTouchFrameElapsedMs) > 1800)
             {
                 _touchActive = false;
                 _engine.ProcessFrame(new TouchFrame { TimestampMs = now, ReportedContactCount = 0 });
+            }
+
+            if (_touchActive && _engine.IsSlideActive && _engine.IsPointerHeld)
+            {
+                _pointerHold.Heartbeat();
             }
 
             if (_pauseMode == PauseMode.Timed && DateTime.UtcNow >= _pauseUntilUtc)
@@ -316,6 +326,13 @@ namespace FinTip
                         : (profile.BottomEdgeSlideToSeek ? mediaStatus.ActionHint : "Swipe");
                     string sub = !string.IsNullOrEmpty(mediaStatus.ActionHint) ? mediaStatus.ActionHint : (mediaStatus.SeekSupported ? "10s Seek" : "Media Strip");
                     _overlay.ShowEdgeFeedback(e.Edge, "MEDIA", mediaStatus.Title, sub, mediaStatus.ProgressNormalized, timeLabel, true, showPct);
+                    break;
+                }
+                case EdgeAction.ScrollVertical:
+                {
+                    _systemControl.ScrollVerticalByDelta(e.DeltaNormalized, e.IsInitialFrame);
+                    string dirText = e.DeltaNormalized >= 0 ? "Scroll Up" : "Scroll Down";
+                    _overlay.ShowEdgeFeedback(e.Edge, "SCR", "Vertical Scroll", dirText, e.NormalizedEdgePosition, string.Empty, true, false);
                     break;
                 }
             }

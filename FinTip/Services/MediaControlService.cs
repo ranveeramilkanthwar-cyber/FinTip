@@ -31,6 +31,7 @@ namespace FinTip.Services
 
         private readonly object _sync = new object();
         private GlobalSystemMediaTransportControlsSessionManager _sessionManager;
+        private volatile bool _sessionInitStarted;
         private bool _smtcUnavailable;
 
         private GlobalSystemMediaTransportControlsSession _scrubSession;
@@ -53,15 +54,45 @@ namespace FinTip.Services
         private DateTimeOffset _lastCommittedUtc = DateTimeOffset.MinValue;
         private bool _lastCommittedWasPlaying;
 
+        public MediaControlService()
+        {
+            EnsureSessionManagerAsync();
+        }
+
+        private void EnsureSessionManagerAsync()
+        {
+            if (_smtcUnavailable || _sessionInitStarted) return;
+            _sessionInitStarted = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    var mgr = WaitWinRt(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
+                    lock (_sync)
+                    {
+                        _sessionManager = mgr;
+                    }
+                }
+                catch
+                {
+                    _smtcUnavailable = true;
+                }
+            });
+        }
+
         public void PlayPause()
         {
-            var session = TryGetCurrentSession();
+            var session = TryGetCurrentSessionFast();
             if (session != null)
             {
                 try
                 {
-                    WaitWinRtBool(session.TryTogglePlayPauseAsync());
-                    return;
+                    var op = session.TryTogglePlayPauseAsync();
+                    if (op != null)
+                    {
+                        op.Completed = delegate { };
+                        return;
+                    }
                 }
                 catch { }
             }
@@ -71,13 +102,17 @@ namespace FinTip.Services
         public void NextTrack()
         {
             _lastCommittedUtc = DateTimeOffset.MinValue;
-            var session = TryGetCurrentSession();
+            var session = TryGetCurrentSessionFast();
             if (session != null)
             {
                 try
                 {
-                    WaitWinRtBool(session.TrySkipNextAsync());
-                    return;
+                    var op = session.TrySkipNextAsync();
+                    if (op != null)
+                    {
+                        op.Completed = delegate { };
+                        return;
+                    }
                 }
                 catch { }
             }
@@ -87,13 +122,17 @@ namespace FinTip.Services
         public void PreviousTrack()
         {
             _lastCommittedUtc = DateTimeOffset.MinValue;
-            var session = TryGetCurrentSession();
+            var session = TryGetCurrentSessionFast();
             if (session != null)
             {
                 try
                 {
-                    WaitWinRtBool(session.TrySkipPreviousAsync());
-                    return;
+                    var op = session.TrySkipPreviousAsync();
+                    if (op != null)
+                    {
+                        op.Completed = delegate { };
+                        return;
+                    }
                 }
                 catch { }
             }
@@ -109,11 +148,12 @@ namespace FinTip.Services
 
         private void BeginScrubSession()
         {
-            _scrubSession = TryGetCurrentSession();
+            var activeSession = TryGetCurrentSessionFast();
+            _scrubSession = activeSession;
             _scrubHasSession = false;
             _scrubCanSeek = false;
             _scrubDirty = false;
-            _scrubTitle = "Media";
+            _scrubTitle = !string.IsNullOrEmpty(_lastCommittedTitle) ? _lastCommittedTitle : "Media";
             _scrubStartTime = TimeSpan.Zero;
             _scrubDuration = TimeSpan.Zero;
             _scrubPosition = TimeSpan.Zero;
@@ -122,18 +162,37 @@ namespace FinTip.Services
             _fallbackVisualLevel = 0.5;
             _lastSeekActionHint = "Slide +/-10s from current";
 
-            if (_scrubSession == null) return;
+            if (activeSession == null) return;
 
             try
             {
-                var props = WaitWinRt(_scrubSession.TryGetMediaPropertiesAsync());
-                if (props != null && !string.IsNullOrWhiteSpace(props.Title))
+                // Fetch media title asynchronously so touch/pointer hook thread never blocks
+                try
                 {
-                    _scrubTitle = props.Title;
+                    var propsOp = activeSession.TryGetMediaPropertiesAsync();
+                    if (propsOp != null)
+                    {
+                        propsOp.Completed = delegate(IAsyncOperation<GlobalSystemMediaTransportControlsSessionMediaProperties> asyncInfo, AsyncStatus status)
+                        {
+                            if (status == AsyncStatus.Completed)
+                            {
+                                try
+                                {
+                                    var p = asyncInfo.GetResults();
+                                    if (p != null && !string.IsNullOrWhiteSpace(p.Title) && object.ReferenceEquals(_scrubSession, activeSession))
+                                    {
+                                        _scrubTitle = p.Title;
+                                    }
+                                }
+                                catch { }
+                            }
+                        };
+                    }
                 }
+                catch { }
 
-                var timeline = _scrubSession.GetTimelineProperties();
-                var playback = _scrubSession.GetPlaybackInfo();
+                var timeline = activeSession.GetTimelineProperties();
+                var playback = activeSession.GetPlaybackInfo();
                 bool isPlaying = playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
                 bool canSeek = playback != null && playback.Controls != null && playback.Controls.IsPlaybackPositionEnabled;
 
@@ -156,7 +215,6 @@ namespace FinTip.Services
                     // preserve continuity from our last committed timestamp.
                     if (_lastCommittedUtc != DateTimeOffset.MinValue &&
                         (DateTimeOffset.UtcNow - _lastCommittedUtc).TotalSeconds < 2.0 &&
-                        string.Equals(_lastCommittedTitle, _scrubTitle, StringComparison.Ordinal) &&
                         _lastCommittedDuration == _scrubDuration &&
                         timeline.LastUpdatedTime.ToUniversalTime() < _lastCommittedUtc)
                     {
@@ -292,29 +350,21 @@ namespace FinTip.Services
             catch { }
         }
 
-        private GlobalSystemMediaTransportControlsSession TryGetCurrentSession()
+        private GlobalSystemMediaTransportControlsSession TryGetCurrentSessionFast()
         {
             if (_smtcUnavailable) return null;
+            EnsureSessionManagerAsync();
 
+            GlobalSystemMediaTransportControlsSessionManager mgr;
             lock (_sync)
             {
-                if (_sessionManager == null)
-                {
-                    try
-                    {
-                        _sessionManager = WaitWinRt(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
-                    }
-                    catch
-                    {
-                        _smtcUnavailable = true;
-                        return null;
-                    }
-                }
+                mgr = _sessionManager;
             }
+            if (mgr == null) return null;
 
             try
             {
-                return _sessionManager != null ? _sessionManager.GetCurrentSession() : null;
+                return mgr.GetCurrentSession();
             }
             catch
             {
@@ -334,11 +384,6 @@ namespace FinTip.Services
                 }
                 return op.Status == AsyncStatus.Completed ? op.GetResults() : default(T);
             }
-        }
-
-        private static bool WaitWinRtBool(IAsyncOperation<bool> op)
-        {
-            return WaitWinRt(op);
         }
     }
 }

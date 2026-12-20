@@ -46,6 +46,10 @@ namespace FinTip.Tests
             Run("ConfigEncryptionAes256HmacAndSha256Integrity", TestConfigEncryptionAndHashing);
             Run("SystemVolumeSubPercentAndCommandParsing", TestSystemControlHelpers);
             Run("HapticDetentBuckets", TestHapticDetentBuckets);
+            Run("AllFourCornersDoubleTapAcrossHoldSpan", TestAllFourCornersDoubleTapWithHoldSpan);
+            Run("TopAndBottomAspectRimWithWobble", TestTopAndBottomAspectRimAndWobble);
+            Run("StationaryLongPressAndScrollVertical", TestStationaryLongPressAndScrollVertical);
+            Run("SnapInitialFlushAndMonotonicClock", TestSnapInitialFlushAndMonotonicClock);
 
             Console.WriteLine("==========================================");
             Console.WriteLine(string.Format("FinTip Tests: {0} passed, {1} failed", _passed, _failed));
@@ -579,6 +583,144 @@ namespace FinTip.Tests
             Assert(haptics.EvaluateDetent(0.50, HapticDetentMode.QuartersAndEnds, false), "Should trigger detent at 50%");
             Assert(!haptics.EvaluateDetent(0.51, HapticDetentMode.QuartersAndEnds, false), "Should not re-fire inside same 50% bucket");
             Assert(haptics.EvaluateDetent(0.75, HapticDetentMode.QuartersAndEnds, false), "Should trigger detent at 75%");
+        }
+
+        private static void TestAllFourCornersDoubleTapWithHoldSpan()
+        {
+            var engine = new GestureEngine(new MockModifierProvider());
+            var p = AppProfile.CreateDefault();
+            engine.Configure(p, new DeadZoneSettings(), 1.0, 0.35, false, false);
+
+            var events = new List<CornerTriggeredEventArgs>();
+            engine.CornerTriggered += delegate(object s, CornerTriggeredEventArgs e) { events.Add(e); };
+
+            double[][] corners = new double[][]
+            {
+                new[] { 0.04, 0.04 }, // TopLeft
+                new[] { 0.96, 0.04 }, // TopRight
+                new[] { 0.04, 0.96 }, // BottomLeft
+                new[] { 0.96, 0.96 }  // BottomRight
+            };
+            PadCorner[] expectedCorners = new[]
+            {
+                PadCorner.TopLeft,
+                PadCorner.TopRight,
+                PadCorner.BottomLeft,
+                PadCorner.BottomRight
+            };
+
+            long t = 0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                double cx = corners[i][0];
+                double cy = corners[i][1];
+
+                // Tap 1 (with slight natural roll)
+                engine.ProcessFrame(Frame1(t, cx, cy));
+                engine.ProcessFrame(Frame1(t + 60, cx + (cx < 0.5 ? 0.03 : -0.03), cy, false));
+
+                // Tap 2 starts inside 320ms window (t+280), Tick runs at t+390 while finger still down, lifts at t+420!
+                engine.ProcessFrame(Frame1(t + 280, cx, cy));
+                engine.Tick(t + 390);
+                engine.ProcessFrame(Frame1(t + 420, cx, cy + (cy < 0.5 ? 0.03 : -0.03), false));
+
+                t += 1000;
+            }
+
+            Assert(events.Count == 4, "Expected all 4 corners to fire DoubleTap, got " + events.Count);
+            for (int i = 0; i < 4; i++)
+            {
+                Assert(events[i].Corner == expectedCorners[i] && events[i].GestureType == CornerGestureType.DoubleTap,
+                    "Mismatch for corner " + expectedCorners[i]);
+            }
+        }
+
+        private static void TestTopAndBottomAspectRimAndWobble()
+        {
+            var engine = new GestureEngine(new MockModifierProvider());
+            engine.Configure(AppProfile.CreateDefault(), new DeadZoneSettings(), 1.0, 0.35, false, false);
+
+            EdgeAction seenTop = EdgeAction.None;
+            EdgeAction seenBottom = EdgeAction.None;
+            double topTotal = 0.0;
+            double bottomTotal = 0.0;
+
+            engine.EdgeSlideDelta += delegate(object s, EdgeSlideDeltaEventArgs e)
+            {
+                if (e.Edge == PadEdge.Top) { seenTop = e.Action; topTotal += e.DeltaNormalized; }
+                if (e.Edge == PadEdge.Bottom) { seenBottom = e.Action; bottomTotal += e.DeltaNormalized; }
+            };
+
+            // Top edge starting at Y=0.055 with 0.015 natural vertical wobble while sliding horizontally
+            engine.ProcessFrame(Frame1(0, 0.30, 0.055));
+            engine.ProcessFrame(Frame1(55, 0.45, 0.070));
+            engine.ProcessFrame(Frame1(110, 0.65, 0.060));
+            engine.ProcessFrame(Frame1(140, 0.65, 0.060, false));
+            Assert(seenTop == EdgeAction.KeyboardBacklight, "Top edge should engage smoothly at Y=0.055");
+            AssertNear(topTotal, 0.35, 0.001, "Top edge total delta");
+
+            // Bottom edge starting at Y=0.945 with slight vertical wobble
+            engine.ProcessFrame(Frame1(300, 0.30, 0.945));
+            engine.ProcessFrame(Frame1(360, 0.45, 0.930));
+            engine.ProcessFrame(Frame1(420, 0.60, 0.940));
+            engine.ProcessFrame(Frame1(460, 0.60, 0.940, false));
+            Assert(seenBottom == EdgeAction.MediaStrip, "Bottom edge should engage smoothly at Y=0.945");
+            AssertNear(bottomTotal, 0.30, 0.001, "Bottom edge total delta");
+        }
+
+        private static void TestStationaryLongPressAndScrollVertical()
+        {
+            var engine = new GestureEngine(new MockModifierProvider());
+            var p = AppProfile.CreateDefault();
+            p.BottomRightCorner.LongPress = new CornerActionBinding(ShortcutActionType.SendKeyCombo, "Win+D", "Desktop");
+            p.RightEdgeAction = EdgeAction.ScrollVertical;
+            p.SnapToFivePercent = true;
+            engine.Configure(p, new DeadZoneSettings(), 1.0, 0.35, false, false);
+
+            var corners = new List<CornerTriggeredEventArgs>();
+            var scrollDeltas = new List<double>();
+            engine.CornerTriggered += delegate(object s, CornerTriggeredEventArgs e) { corners.Add(e); };
+            engine.EdgeSlideDelta += delegate(object s, EdgeSlideDeltaEventArgs e)
+            {
+                if (e.Action == EdgeAction.ScrollVertical) scrollDeltas.Add(e.DeltaNormalized);
+            };
+
+            // Stationary corner hold with no intermediate packets until Tick at 470ms
+            engine.ProcessFrame(Frame1(0, 0.96, 0.96));
+            engine.Tick(470);
+            engine.ProcessFrame(Frame1(490, 0.96, 0.96, false));
+            Assert(corners.Count == 1 && corners[0].GestureType == CornerGestureType.LongPress, "Stationary corner LongPress failed");
+
+            // ScrollVertical must stay continuous even when SnapToFivePercent is true
+            engine.ProcessFrame(Frame1(700, 0.97, 0.70));
+            engine.ProcessFrame(Frame1(750, 0.97, 0.64)); // +0.06 locks
+            engine.ProcessFrame(Frame1(780, 0.97, 0.625)); // +0.015 (< 0.05) must still emit smoothly
+            engine.ProcessFrame(Frame1(810, 0.97, 0.625, false));
+            Assert(scrollDeltas.Count == 2, "Expected continuous ScrollVertical deltas without 5% snapping");
+            AssertNear(scrollDeltas[1], 0.015, 0.0001, "ScrollVertical sub-5% delta");
+        }
+
+        private static void TestSnapInitialFlushAndMonotonicClock()
+        {
+            var engine = new GestureEngine(new MockModifierProvider());
+            var p = AppProfile.CreateDefault();
+            p.SnapToFivePercent = true;
+            engine.Configure(p, new DeadZoneSettings(), 1.0, 0.35, false, false);
+
+            var deltas = new List<double>();
+            engine.EdgeSlideDelta += delegate(object s, EdgeSlideDeltaEventArgs e) { deltas.Add(e.DeltaNormalized); };
+
+            // First slide travels 0.06 (crosses 0.05 immediately on lock!)
+            engine.ProcessFrame(Frame1(0, 0.97, 0.80));
+            engine.ProcessFrame(Frame1(50, 0.97, 0.74));
+            engine.ProcessFrame(Frame1(90, 0.97, 0.74, false));
+
+            Assert(deltas.Count == 1, "Expected 1 initial snap emission on lock");
+            AssertNear(deltas[0], 0.05, 0.0001, "Expected 0.05 flushed immediately when lock travel >= 5%");
+
+            long t1 = NativeMethods.GetMonotonicMs();
+            long t2 = NativeMethods.GetMonotonicMs();
+            Assert(t2 >= t1 && t1 >= 0, "Monotonic clock must be non-negative and non-decreasing");
         }
     }
 }

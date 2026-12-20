@@ -13,45 +13,29 @@
     <Grid x:Name="RootGrid" IsHitTestVisible="False">
         <!-- Left Edge Glow Rail -->
         <Border x:Name="LeftRail" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="10" Opacity="0" CornerRadius="5" Margin="4,24,0,24" Background="#22FFFFFF">
-            <Border x:Name="LeftFill" VerticalAlignment="Bottom" CornerRadius="5" Height="0">
-                <Border.Effect>
-                    <DropShadowEffect x:Name="LeftGlowEffect" BlurRadius="22" ShadowDepth="0" Color="#38BDF8" Opacity="0.95"/>
-                </Border.Effect>
-            </Border>
+            <Border x:Name="LeftFill" VerticalAlignment="Bottom" CornerRadius="5" Height="0" BorderBrush="#66FFFFFF" BorderThickness="0.6"/>
         </Border>
 
         <!-- Right Edge Glow Rail -->
         <Border x:Name="RightRail" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="10" Opacity="0" CornerRadius="5" Margin="0,24,4,24" Background="#22FFFFFF">
-            <Border x:Name="RightFill" VerticalAlignment="Bottom" CornerRadius="5" Height="0">
-                <Border.Effect>
-                    <DropShadowEffect x:Name="RightGlowEffect" BlurRadius="22" ShadowDepth="0" Color="#38BDF8" Opacity="0.95"/>
-                </Border.Effect>
-            </Border>
+            <Border x:Name="RightFill" VerticalAlignment="Bottom" CornerRadius="5" Height="0" BorderBrush="#66FFFFFF" BorderThickness="0.6"/>
         </Border>
 
         <!-- Top Edge Glow Rail -->
         <Border x:Name="TopRail" VerticalAlignment="Top" HorizontalAlignment="Stretch" Height="10" Opacity="0" CornerRadius="5" Margin="24,4,24,0" Background="#22FFFFFF">
-            <Border x:Name="TopFill" HorizontalAlignment="Left" CornerRadius="5" Width="0">
-                <Border.Effect>
-                    <DropShadowEffect x:Name="TopGlowEffect" BlurRadius="22" ShadowDepth="0" Color="#38BDF8" Opacity="0.95"/>
-                </Border.Effect>
-            </Border>
+            <Border x:Name="TopFill" HorizontalAlignment="Left" CornerRadius="5" Width="0" BorderBrush="#66FFFFFF" BorderThickness="0.6"/>
         </Border>
 
         <!-- Bottom Edge Glow Rail -->
         <Border x:Name="BottomRail" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Height="10" Opacity="0" CornerRadius="5" Margin="24,0,24,6" Background="#22FFFFFF">
-            <Border x:Name="BottomFill" HorizontalAlignment="Left" CornerRadius="5" Width="0">
-                <Border.Effect>
-                    <DropShadowEffect x:Name="BottomGlowEffect" BlurRadius="22" ShadowDepth="0" Color="#38BDF8" Opacity="0.95"/>
-                </Border.Effect>
-            </Border>
+            <Border x:Name="BottomFill" HorizontalAlignment="Left" CornerRadius="5" Width="0" BorderBrush="#66FFFFFF" BorderThickness="0.6"/>
         </Border>
 
         <!-- Corner Ripples -->
-        <Ellipse x:Name="TopLeftRipple" HorizontalAlignment="Left" VerticalAlignment="Top" Width="88" Height="88" Margin="18,18,0,0" StrokeThickness="4" Opacity="0"/>
-        <Ellipse x:Name="TopRightRipple" HorizontalAlignment="Right" VerticalAlignment="Top" Width="88" Height="88" Margin="0,18,18,0" StrokeThickness="4" Opacity="0"/>
-        <Ellipse x:Name="BottomLeftRipple" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="88" Height="88" Margin="18,0,0,18" StrokeThickness="4" Opacity="0"/>
-        <Ellipse x:Name="BottomRightRipple" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="88" Height="88" Margin="0,0,18,18" StrokeThickness="4" Opacity="0"/>
+        <Ellipse x:Name="TopLeftRipple" HorizontalAlignment="Left" VerticalAlignment="Top" Width="88" Height="88" Margin="18,18,0,0" StrokeThickness="4" Opacity="0" RenderTransformOrigin="0.5,0.5"/>
+        <Ellipse x:Name="TopRightRipple" HorizontalAlignment="Right" VerticalAlignment="Top" Width="88" Height="88" Margin="0,18,18,0" StrokeThickness="4" Opacity="0" RenderTransformOrigin="0.5,0.5"/>
+        <Ellipse x:Name="BottomLeftRipple" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="88" Height="88" Margin="18,0,0,18" StrokeThickness="4" Opacity="0" RenderTransformOrigin="0.5,0.5"/>
+        <Ellipse x:Name="BottomRightRipple" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="88" Height="88" Margin="0,0,18,18" StrokeThickness="4" Opacity="0" RenderTransformOrigin="0.5,0.5"/>
 
         <!-- Floating Percentage / Media / Action HUD -->
         <Border x:Name="HudPill"
@@ -60,13 +44,10 @@
                 Margin="0,0,0,68"
                 Padding="18,12"
                 CornerRadius="16"
-                Background="#E611161F"
-                BorderBrush="#44FFFFFF"
-                BorderThickness="1"
+                Background="#F011161F"
+                BorderBrush="#55FFFFFF"
+                BorderThickness="1.2"
                 Opacity="0">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="28" ShadowDepth="4" Color="#000000" Opacity="0.55"/>
-            </Border.Effect>
             <StackPanel MinWidth="220" MaxWidth="340">
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>

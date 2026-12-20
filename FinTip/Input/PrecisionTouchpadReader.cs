@@ -80,7 +80,6 @@ namespace FinTip.Input
         }
 
         private readonly Dictionary<IntPtr, CachedHidDevice> _devices = new Dictionary<IntPtr, CachedHidDevice>();
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
         private HwndSource _hwndSource;
         private bool _registered;
         private bool _disposed;
@@ -506,7 +505,8 @@ namespace FinTip.Input
                 dev.PendingExpectedCount = 0;
             }
 
-            var packetContacts = new List<TouchContact>();
+            var activeContacts = new List<TouchContact>();
+            var liftedContacts = new List<TouchContact>();
             var usages = new ushort[16];
 
             for (int i = 0; i < linkCapsList.Count; i++)
@@ -566,20 +566,34 @@ namespace FinTip.Input
                     normH = ReadNormalizedDigitizer(dev.PreparsedDataPtr, report, lc.LinkCollection, NativeMethods.HID_USAGE_DIGITIZER_HEIGHT, lc.MinHeight, lc.MaxHeight);
                 }
 
-                // Include active contacts or tip-up lift reports in non-hybrid single-packet descriptors
-                if (tipDown || (dev.PendingExpectedCount > 0 && dev.PendingContacts.Count < dev.PendingExpectedCount))
+                var parsedContact = new TouchContact
                 {
-                    packetContacts.Add(new TouchContact
-                    {
-                        ContactId = contactId,
-                        TipDown = tipDown,
-                        Confidence = confidence,
-                        X = normX,
-                        Y = normY,
-                        Width = normW,
-                        Height = normH
-                    });
+                    ContactId = contactId,
+                    TipDown = tipDown,
+                    Confidence = confidence,
+                    X = normX,
+                    Y = normY,
+                    Width = normW,
+                    Height = normH
+                };
+
+                if (tipDown)
+                {
+                    activeContacts.Add(parsedContact);
                 }
+                else
+                {
+                    liftedContacts.Add(parsedContact);
+                }
+            }
+
+            // Prioritize active contacts (TipDown=true) so an idle/lifted slot (e.g. LC=1)
+            // never crowds out a still-active contact in a higher slot (e.g. LC=2).
+            var packetContacts = new List<TouchContact>(activeContacts.Count + 1);
+            packetContacts.AddRange(activeContacts);
+            if (activeContacts.Count == 0 && dev.PendingExpectedCount > 0 && liftedContacts.Count > 0)
+            {
+                packetContacts.Add(liftedContacts[0]);
             }
 
             if (dev.PendingExpectedCount > 0)
@@ -600,7 +614,12 @@ namespace FinTip.Input
 
                 if (dev.PendingContacts.Count >= dev.PendingExpectedCount || packetContacts.Count == 0)
                 {
-                    EmitFrame(dev.PendingExpectedCount, dev.PendingContacts);
+                    int reportCount = activeContacts.Count > 0 ? Math.Max(dev.PendingExpectedCount, activeContacts.Count) : dev.PendingExpectedCount;
+                    if (activeContacts.Count == 0 && dev.PendingContacts.Count > 0 && !dev.PendingContacts[0].TipDown)
+                    {
+                        reportCount = 0;
+                    }
+                    EmitFrame(reportCount, dev.PendingContacts);
                     dev.PendingContacts.Clear();
                     dev.PendingExpectedCount = 0;
                     dev.HasPendingScanTime = false;
@@ -609,7 +628,7 @@ namespace FinTip.Input
             else
             {
                 // Single-packet or lift-off packet where ContactCount == 0
-                EmitFrame(packetContacts.Count, packetContacts);
+                EmitFrame(activeContacts.Count, packetContacts);
             }
         }
 
@@ -623,7 +642,7 @@ namespace FinTip.Input
 
             var frame = new TouchFrame
             {
-                TimestampMs = _clock.ElapsedMilliseconds,
+                TimestampMs = NativeMethods.GetMonotonicMs(),
                 ReportedContactCount = reportedCount,
                 Contacts = copy,
                 IsSimulated = false

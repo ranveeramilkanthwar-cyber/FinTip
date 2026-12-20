@@ -70,6 +70,16 @@ namespace FinTip.Input
             get { return _isPaused; }
         }
 
+        public bool IsSlideActive
+        {
+            get { return _phase == TrackingPhase.ActiveEdgeSlide; }
+        }
+
+        public bool IsPointerHeld
+        {
+            get { return _pointerHeld; }
+        }
+
         public void Configure(
             AppProfile activeProfile,
             DeadZoneSettings deadZones,
@@ -164,7 +174,12 @@ namespace FinTip.Input
         /// </summary>
         public void Tick(long nowMs)
         {
-            if (_hasPendingTapSequence && (nowMs - _pendingTapTimeMs) >= _deadZones.DoubleTapWindowMs)
+            bool tappingSamePendingCorner = _phase == TrackingPhase.PendingTouch &&
+                                            _candidateCorner != PadCorner.None &&
+                                            _candidateCorner == _pendingTapCorner &&
+                                            !_longPressFired;
+
+            if (_hasPendingTapSequence && !tappingSamePendingCorner && (nowMs - _pendingTapTimeMs) >= _deadZones.DoubleTapWindowMs)
             {
                 PadCorner corner = _pendingTapCorner;
                 bool fireSingle = _hasPendingSingleTap;
@@ -185,7 +200,8 @@ namespace FinTip.Input
                 double dx = _lastX - _startX;
                 double dy = _lastY - _startY;
                 double dist = Math.Sqrt(dx * dx + dy * dy);
-                if (dist <= _deadZones.CornerMaxJitter && IsModifierOk())
+                double cornerJitter = Math.Max(_deadZones.CornerMaxJitter, 0.055);
+                if (dist <= cornerJitter && IsModifierOk())
                 {
                     var map = _activeProfile.GetCornerMap(_candidateCorner);
                     if (map != null && map.LongPress != null && map.LongPress.ActionType != ShortcutActionType.None)
@@ -258,7 +274,8 @@ namespace FinTip.Input
                 {
                     double cDx = contact.X - _startX;
                     double cDy = contact.Y - _startY;
-                    if (Math.Sqrt(cDx * cDx + cDy * cDy) <= _deadZones.CornerMaxJitter)
+                    double cornerJitter = Math.Max(_deadZones.CornerMaxJitter, 0.055);
+                    if (Math.Sqrt(cDx * cDx + cDy * cDy) <= cornerJitter)
                     {
                         var map = _activeProfile.GetCornerMap(_candidateCorner);
                         if (map != null && map.LongPress != null && map.LongPress.ActionType != ShortcutActionType.None)
@@ -282,11 +299,12 @@ namespace FinTip.Input
                         double perpTravel;
                         ComputeAxisTravel(_candidateEdge, _startX, _startY, contact.X, contact.Y, out alongTravel, out perpTravel);
                         double distFromEdge = GetDistanceFromEdge(_candidateEdge, contact.X, contact.Y);
+                        double edgeW = GetEffectiveEdgeWidth(_candidateEdge);
 
                         // If finger leaves the outer edge rim toward the pad interior before locking,
                         // immediately release to normal cursor motion without interrupting the user.
-                        if (distFromEdge > _deadZones.EdgeWidthRatio * 1.25 ||
-                            (perpTravel > _deadZones.EdgeWidthRatio * 0.9 && alongTravel < _deadZones.SlideActivationTravel))
+                        if (distFromEdge > Math.Max(edgeW * 1.75, 0.085) ||
+                            (perpTravel > Math.Max(edgeW * 1.25, 0.055) && alongTravel < perpTravel * 1.25))
                         {
                             _phase = TrackingPhase.RejectedOrCompleted;
                             EmitState(true, 1, contact.X, contact.Y, true, PadEdge.None, PadCorner.None, "Normal cursor (left edge)");
@@ -338,7 +356,7 @@ namespace FinTip.Input
 
                 if (Math.Abs(scaledDelta) > 0.0001)
                 {
-                    if (_activeProfile.SnapToFivePercent && _lockedAction != EdgeAction.MediaStrip)
+                    if (_activeProfile.SnapToFivePercent && _lockedAction != EdgeAction.MediaStrip && _lockedAction != EdgeAction.ScrollVertical)
                     {
                         _snapAccumulator += scaledDelta;
                         double emittedSnap = 0.0;
@@ -389,10 +407,21 @@ namespace FinTip.Input
 
             double sensitivity = _activeProfile.PreciseSliding ? _preciseSensitivity : _normalSensitivity;
             double initialDelta = (curAlong - startAlong) * sensitivity;
-            if (_activeProfile.SnapToFivePercent && action != EdgeAction.MediaStrip)
+            if (_activeProfile.SnapToFivePercent && action != EdgeAction.MediaStrip && action != EdgeAction.ScrollVertical)
             {
                 _snapAccumulator += initialDelta;
-                EmitEdgeDelta(curAlong, 0.0);
+                double snappedInit = 0.0;
+                while (_snapAccumulator >= 0.05)
+                {
+                    snappedInit += 0.05;
+                    _snapAccumulator -= 0.05;
+                }
+                while (_snapAccumulator <= -0.05)
+                {
+                    snappedInit -= 0.05;
+                    _snapAccumulator += 0.05;
+                }
+                EmitEdgeDelta(curAlong, Math.Abs(snappedInit) >= 0.049 ? snappedInit : 0.0);
             }
             else
             {
@@ -451,7 +480,11 @@ namespace FinTip.Input
             {
                 double dx = _lastX - _startX;
                 double dy = _lastY - _startY;
-                if (Math.Sqrt(dx * dx + dy * dy) <= _deadZones.CornerMaxJitter && (timestampMs - _touchDownMs) < _deadZones.LongPressHoldMs)
+                double cornerJitter = Math.Max(_deadZones.CornerMaxJitter, 0.055);
+                var map = _activeProfile.GetCornerMap(_candidateCorner);
+                bool hasLongPress = map != null && map.LongPress != null && map.LongPress.ActionType != ShortcutActionType.None;
+                long maxTapDuration = hasLongPress ? _deadZones.LongPressHoldMs : Math.Max(_deadZones.LongPressHoldMs + 180, 650);
+                if (Math.Sqrt(dx * dx + dy * dy) <= cornerJitter && (timestampMs - _touchDownMs) < maxTapDuration)
                 {
                     HandleCornerTap(_candidateCorner, timestampMs);
                 }
@@ -476,7 +509,7 @@ namespace FinTip.Input
 
             if (!hasSingle && !hasDouble) return;
 
-            if (_hasPendingTapSequence && _pendingTapCorner == corner && (timestampMs - _pendingTapTimeMs) <= _deadZones.DoubleTapWindowMs)
+            if (_hasPendingTapSequence && _pendingTapCorner == corner && (_touchDownMs - _pendingTapTimeMs) <= _deadZones.DoubleTapWindowMs)
             {
                 _hasPendingTapSequence = false;
                 _hasPendingSingleTap = false;
@@ -567,23 +600,36 @@ namespace FinTip.Input
             return PadCorner.None;
         }
 
-        public PadEdge ClassifyStartingEdge(double x, double y)
+        public double GetEffectiveEdgeWidth(PadEdge edge)
         {
             double e = _deadZones.EdgeWidthRatio;
+            if (edge == PadEdge.Top || edge == PadEdge.Bottom)
+            {
+                // Touchpads are typically ~1.5-1.7x wider than tall, so scale vertical rim slightly
+                // to keep top/bottom physical landing width comfortable (~4mm) while preserving >90% center.
+                return Math.Max(e, Math.Min(0.068, e * 1.45));
+            }
+            return e;
+        }
+
+        public PadEdge ClassifyStartingEdge(double x, double y)
+        {
+            double eX = GetEffectiveEdgeWidth(PadEdge.Left);
+            double eY = GetEffectiveEdgeWidth(PadEdge.Top);
             double inset = _activeProfile.ActiveArea == ActiveAreaMode.InsetZone ? _deadZones.InsetMarginRatio : 0.0;
 
-            bool nearLeft = x <= e;
-            bool nearRight = x >= 1.0 - e;
-            bool nearTop = y <= e;
-            bool nearBottom = y >= 1.0 - e;
+            bool nearLeft = x <= eX;
+            bool nearRight = x >= 1.0 - eX;
+            bool nearTop = y <= eY;
+            bool nearBottom = y >= 1.0 - eY;
 
             if (!nearLeft && !nearRight && !nearTop && !nearBottom) return PadEdge.None;
 
-            // Pick closest edge if inside corner overlap
-            double distLeft = nearLeft ? x : 2.0;
-            double distRight = nearRight ? (1.0 - x) : 2.0;
-            double distTop = nearTop ? y : 2.0;
-            double distBottom = nearBottom ? (1.0 - y) : 2.0;
+            // Pick closest edge proportionally if inside corner overlap
+            double distLeft = nearLeft ? (x / Math.Max(0.001, eX)) : 2.0;
+            double distRight = nearRight ? ((1.0 - x) / Math.Max(0.001, eX)) : 2.0;
+            double distTop = nearTop ? (y / Math.Max(0.001, eY)) : 2.0;
+            double distBottom = nearBottom ? ((1.0 - y) / Math.Max(0.001, eY)) : 2.0;
 
             double min = Math.Min(Math.Min(distLeft, distRight), Math.Min(distTop, distBottom));
             PadEdge edge = PadEdge.None;

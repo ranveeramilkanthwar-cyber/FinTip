@@ -3,7 +3,7 @@
 [![Build, Test & Verify Integrity on main](../../actions/workflows/build-and-test.yml/badge.svg)](../../actions/workflows/build-and-test.yml)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0ea5e9)
 ![Runtime](https://img.shields.io/badge/Runtime-.NET%20Framework%204.8%20(Built--in)-38bdf8)
-![Tests](https://img.shields.io/badge/Unit%20Tests-18%20Passing-10b981)
+![Tests](https://img.shields.io/badge/Unit%20Tests-22%20Passing-10b981)
 
 **FinTip** transforms the outer edges and corners of any Windows 10/11 **Precision Touchpad** into tactile hardware-style controls—complete with glowing on-screen edge/corner overlays, an exact percentage HUD, pointer-hold while sliding, DDC/CI external monitor support, SMTC media scrubbing (`±10s` from the current track position + quick-swipe track skip), per-app profiles, and **AES-256 + HMAC-SHA256** encrypted config backups.
 

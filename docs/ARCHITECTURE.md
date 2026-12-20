@@ -10,7 +10,7 @@ This document details the architecture, folder layout, Windows OS integration bo
 
 ```text
 .
-├── .github/workflows/build-and-test.yml   # GitHub Actions CI on main (checksum verify + MSBuild + 18 tests)
+├── .github/workflows/build-and-test.yml   # GitHub Actions CI on main (checksum verify + MSBuild + 22 tests)
 ├── .gitattributes                         # Deterministic CRLF/LF line endings for cross-machine SHA-256 parity
 ├── .gitignore                             # Excludes build intermediates (bin/, obj/, *.pdb) & local secrets
 ├── CHECKSUMS.sha256                       # SHA-256 integrity manifest for all tracked project files
@@ -54,7 +54,7 @@ This document details the architecture, folder layout, Windows OS integration bo
 │       ├── SettingsWindow.xaml(.cs)       # Tabbed settings, live touchpad visualizer/simulator & diagnostics
 │       └── TrayIconManager.cs             # NotifyIcon menu & status tooltip manager
 └── Tests/
-    ├── FinTip.Tests.cs                    # 18 automated unit tests covering gesture math, audio & crypto
+    ├── FinTip.Tests.cs                    # 22 automated unit tests covering gesture math, audio & crypto
     └── Run-Tests.ps1                      # Zero-dependency PowerShell + C# compilation test runner
 ```
 

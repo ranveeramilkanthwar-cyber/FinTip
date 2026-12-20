@@ -21,7 +21,6 @@ namespace FinTip.UI
         private readonly DDCBrightnessService _brightness;
         private readonly KeyboardBacklightService _backlight;
         private readonly HapticFeedbackService _haptics;
-        private readonly Stopwatch _simClock = Stopwatch.StartNew();
         private readonly Action _onConfigMutated;
 
         private bool _isSyncing = true;
@@ -502,27 +501,47 @@ namespace FinTip.UI
         {
             double w = PadVisualizerCanvas.Width;
             double h = PadVisualizerCanvas.Height;
+            var profile = GetEditedProfile();
             double edgeW = _store.Config.DeadZones.EdgeWidthRatio;
+            double vertEdgeH = Math.Max(edgeW, Math.Min(0.068, edgeW * 1.45));
+            double cornerR = _store.Config.DeadZones.CornerZoneRatio;
+            double inset = (profile != null && profile.ActiveArea == ActiveAreaMode.InsetZone)
+                ? _store.Config.DeadZones.InsetMarginRatio
+                : 0.0;
 
             SimLeftZone.Width = w * edgeW;
-            SimLeftZone.Height = h;
+            SimLeftZone.Height = h * (1.0 - 2.0 * inset);
             Canvas.SetLeft(SimLeftZone, 0);
-            Canvas.SetTop(SimLeftZone, 0);
+            Canvas.SetTop(SimLeftZone, h * inset);
 
             SimRightZone.Width = w * edgeW;
-            SimRightZone.Height = h;
+            SimRightZone.Height = h * (1.0 - 2.0 * inset);
             Canvas.SetLeft(SimRightZone, w - SimRightZone.Width);
-            Canvas.SetTop(SimRightZone, 0);
+            Canvas.SetTop(SimRightZone, h * inset);
 
-            SimTopZone.Width = w;
-            SimTopZone.Height = h * edgeW;
-            Canvas.SetLeft(SimTopZone, 0);
+            SimTopZone.Width = w * (1.0 - 2.0 * inset);
+            SimTopZone.Height = h * vertEdgeH;
+            Canvas.SetLeft(SimTopZone, w * inset);
             Canvas.SetTop(SimTopZone, 0);
 
-            SimBottomZone.Width = w;
-            SimBottomZone.Height = h * edgeW;
-            Canvas.SetLeft(SimBottomZone, 0);
+            SimBottomZone.Width = w * (1.0 - 2.0 * inset);
+            SimBottomZone.Height = h * vertEdgeH;
+            Canvas.SetLeft(SimBottomZone, w * inset);
             Canvas.SetTop(SimBottomZone, h - SimBottomZone.Height);
+
+            double cw = w * cornerR;
+            double ch = h * cornerR;
+            SimTLCorner.Width = cw; SimTLCorner.Height = ch;
+            Canvas.SetLeft(SimTLCorner, 0); Canvas.SetTop(SimTLCorner, 0);
+
+            SimTRCorner.Width = cw; SimTRCorner.Height = ch;
+            Canvas.SetLeft(SimTRCorner, w - cw); Canvas.SetTop(SimTRCorner, 0);
+
+            SimBLCorner.Width = cw; SimBLCorner.Height = ch;
+            Canvas.SetLeft(SimBLCorner, 0); Canvas.SetTop(SimBLCorner, h - ch);
+
+            SimBRCorner.Width = cw; SimBRCorner.Height = ch;
+            Canvas.SetLeft(SimBRCorner, w - cw); Canvas.SetTop(SimBRCorner, h - ch);
         }
 
         private void OnSimMouseDown(object sender, MouseButtonEventArgs e)
@@ -552,7 +571,7 @@ namespace FinTip.UI
             double ny = Math.Max(0.0, Math.Min(1.0, pt.Y / PadVisualizerCanvas.Height));
             var frame = new TouchFrame
             {
-                TimestampMs = _simClock.ElapsedMilliseconds,
+                TimestampMs = NativeMethods.GetMonotonicMs(),
                 ReportedContactCount = tipDown ? 1 : 0,
                 IsSimulated = true
             };

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -82,9 +83,19 @@ namespace FinTip.Input
         public const ushort VK_LEFT = 0x25;
         public const ushort VK_RIGHT = 0x27;
 
+        public const uint INPUT_MOUSE = 0;
         public const uint INPUT_KEYBOARD = 1;
+        public const uint MOUSEEVENTF_WHEEL = 0x0800;
         public const uint KEYEVENTF_KEYUP = 0x0002;
         public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
+
+        private static readonly long _monotonicEpochTicks = Stopwatch.GetTimestamp();
+
+        public static long GetMonotonicMs()
+        {
+            long elapsedTicks = Stopwatch.GetTimestamp() - _monotonicEpochTicks;
+            return (elapsedTicks * 1000L) / Stopwatch.Frequency;
+        }
 
         // Monitor / WinEvent
         public const uint MONITOR_DEFAULTTONEAREST = 2;

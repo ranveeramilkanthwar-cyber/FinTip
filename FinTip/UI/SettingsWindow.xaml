@@ -281,6 +281,10 @@
                                 <Rectangle x:Name="SimRightZone" Fill="#1A38BDF8"/>
                                 <Rectangle x:Name="SimTopZone" Fill="#1AA855F7"/>
                                 <Rectangle x:Name="SimBottomZone" Fill="#1A10B981"/>
+                                <Rectangle x:Name="SimTLCorner" Fill="#26F59E0B" Stroke="#66F59E0B" StrokeThickness="1"/>
+                                <Rectangle x:Name="SimTRCorner" Fill="#26F59E0B" Stroke="#66F59E0B" StrokeThickness="1"/>
+                                <Rectangle x:Name="SimBLCorner" Fill="#26F59E0B" Stroke="#66F59E0B" StrokeThickness="1"/>
+                                <Rectangle x:Name="SimBRCorner" Fill="#26F59E0B" Stroke="#66F59E0B" StrokeThickness="1"/>
                                 <Ellipse x:Name="SimFingerDot" Width="22" Height="22" Fill="#38BDF8" Stroke="#FFFFFF" StrokeThickness="2" Visibility="Collapsed"/>
                             </Canvas>
                         </Border>

@@ -14,6 +14,7 @@ namespace FinTip.UI
         private readonly KeyboardBacklightService _backlight;
         private readonly Action<PauseMode, int> _setPauseAction;
         private readonly Action<int> _openSettingsTabAction;
+        private readonly Action _onProfileChangedAction;
         private readonly Action _quitAction;
 
         private bool _isSyncing = true;
@@ -25,6 +26,7 @@ namespace FinTip.UI
             KeyboardBacklightService backlight,
             Action<PauseMode, int> setPauseAction,
             Action<int> openSettingsTabAction,
+            Action onProfileChangedAction,
             Action quitAction)
         {
             _isSyncing = true;
@@ -35,6 +37,7 @@ namespace FinTip.UI
             _backlight = backlight;
             _setPauseAction = setPauseAction;
             _openSettingsTabAction = openSettingsTabAction;
+            _onProfileChangedAction = onProfileChangedAction;
             _quitAction = quitAction;
             _isSyncing = false;
         }
@@ -138,6 +141,7 @@ namespace FinTip.UI
             {
                 _store.Config.ActiveManualProfileId = (string)item.Tag;
                 _store.Save();
+                if (_onProfileChangedAction != null) _onProfileChangedAction();
             }
         }
 

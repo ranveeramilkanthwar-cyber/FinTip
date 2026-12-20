@@ -18,6 +18,23 @@ namespace FinTip.UI
         private ThemeSettings _theme = new ThemeSettings();
         private Color _resolvedAccent = Color.FromRgb(56, 189, 248);
         private double _resolvedOpacity = 0.85;
+        private double _overlayWidth = 1280.0;
+        private double _overlayHeight = 720.0;
+        private double _smoothedLevel;
+        private bool _hasSmoothedLevel;
+        private PadEdge _lastRenderEdge = PadEdge.None;
+        private long _lastUiDispatchMs;
+        private bool _pendingFlushScheduled;
+        private int _renderEpoch;
+
+        private PadEdge _pendingEdge;
+        private string _pendingTag;
+        private string _pendingTitle;
+        private string _pendingSubtitle;
+        private double _pendingLevel;
+        private string _pendingValueText;
+        private bool _pendingShowHud;
+        private bool _pendingShowPercent;
 
         public EdgeOverlayWindow()
         {
@@ -50,10 +67,12 @@ namespace FinTip.UI
             HudTagText.Foreground = brush;
             HudBadge.Background = new SolidColorBrush(Color.FromArgb(42, _resolvedAccent.R, _resolvedAccent.G, _resolvedAccent.B));
 
-            LeftGlowEffect.Color = _resolvedAccent;
-            RightGlowEffect.Color = _resolvedAccent;
-            TopGlowEffect.Color = _resolvedAccent;
-            BottomGlowEffect.Color = _resolvedAccent;
+            var haloBrush = new SolidColorBrush(Color.FromArgb(140, _resolvedAccent.R, _resolvedAccent.G, _resolvedAccent.B));
+            LeftFill.BorderBrush = haloBrush;
+            RightFill.BorderBrush = haloBrush;
+            TopFill.BorderBrush = haloBrush;
+            BottomFill.BorderBrush = haloBrush;
+            HudPill.BorderBrush = new SolidColorBrush(Color.FromArgb(95, _resolvedAccent.R, _resolvedAccent.G, _resolvedAccent.B));
 
             TopLeftRipple.Stroke = brush;
             TopRightRipple.Stroke = brush;
@@ -77,78 +96,120 @@ namespace FinTip.UI
             bool showHud,
             bool showPercentText)
         {
-            Dispatcher.BeginInvoke(new Action(delegate
+            _pendingEdge = edge;
+            _pendingTag = tag;
+            _pendingTitle = title;
+            _pendingSubtitle = subtitle;
+            _pendingLevel = Math.Max(0.0, Math.Min(1.0, normalizedLevel));
+            _pendingValueText = valueText;
+            _pendingShowHud = showHud;
+            _pendingShowPercent = showPercentText;
+
+            long now = NativeMethods.GetMonotonicMs();
+            if (_pendingFlushScheduled && (now - _lastUiDispatchMs) < 16)
             {
-                if (!IsVisible) Show();
-                EnsurePositionedOnPointerMonitor();
+                return;
+            }
+            _pendingFlushScheduled = true;
+            _lastUiDispatchMs = now;
+            int epoch = _renderEpoch;
 
-                HideAllEdgeRails();
-                double op = _theme.ShowEdgeGlow ? _resolvedOpacity : 0.0;
-                double clamped = Math.Max(0.0, Math.Min(1.0, normalizedLevel));
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(delegate { RenderPendingEdgeFeedback(epoch); }));
+        }
 
-                if (_theme.ShowEdgeGlow)
+        private void RenderPendingEdgeFeedback(int epoch)
+        {
+            _pendingFlushScheduled = false;
+            if (epoch != _renderEpoch) return;
+
+            PadEdge edge = _pendingEdge;
+            double target = _pendingLevel;
+            if (!_hasSmoothedLevel || _lastRenderEdge != edge || !IsVisible)
+            {
+                _smoothedLevel = target;
+                _hasSmoothedLevel = true;
+            }
+            else
+            {
+                _smoothedLevel += (target - _smoothedLevel) * 0.65;
+                if (Math.Abs(target - _smoothedLevel) < 0.004) _smoothedLevel = target;
+            }
+            _lastRenderEdge = edge;
+
+            if (!IsVisible) Show();
+            EnsurePositionedOnPointerMonitor();
+
+            HideAllEdgeRails();
+            HideAllCornerRipples();
+            double op = _theme.ShowEdgeGlow ? _resolvedOpacity : 0.0;
+            double clamped = Math.Max(0.0, Math.Min(1.0, _smoothedLevel));
+            double curW = _overlayWidth > 40.0 ? _overlayWidth : ActualWidth;
+            double curH = _overlayHeight > 40.0 ? _overlayHeight : ActualHeight;
+
+            if (_theme.ShowEdgeGlow)
+            {
+                if (edge == PadEdge.Left)
                 {
-                    if (edge == PadEdge.Left)
-                    {
-                        LeftRail.Opacity = op;
-                        double railH = Math.Max(40.0, ActualHeight - 48.0);
-                        LeftFill.Height = Math.Max(8.0, railH * clamped);
-                    }
-                    else if (edge == PadEdge.Right)
-                    {
-                        RightRail.Opacity = op;
-                        double railH = Math.Max(40.0, ActualHeight - 48.0);
-                        RightFill.Height = Math.Max(8.0, railH * clamped);
-                    }
-                    else if (edge == PadEdge.Top)
-                    {
-                        TopRail.Opacity = op;
-                        double railW = Math.Max(40.0, ActualWidth - 48.0);
-                        TopFill.Width = Math.Max(8.0, railW * clamped);
-                    }
-                    else if (edge == PadEdge.Bottom)
-                    {
-                        BottomRail.Opacity = op;
-                        double railW = Math.Max(40.0, ActualWidth - 48.0);
-                        BottomFill.Width = Math.Max(8.0, railW * clamped);
-                    }
+                    LeftRail.Opacity = op;
+                    double railH = Math.Max(40.0, curH - 48.0);
+                    LeftFill.Height = Math.Max(8.0, railH * clamped);
                 }
-
-                if (showHud)
+                else if (edge == PadEdge.Right)
                 {
-                    HudTagText.Text = tag ?? "CTRL";
-                    HudTitleText.Text = title ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(subtitle))
-                    {
-                        HudSubtitleText.Text = subtitle;
-                        HudSubtitleText.Visibility = Visibility.Visible;
-                    }
-                    else
-                    {
-                        HudSubtitleText.Visibility = Visibility.Collapsed;
-                    }
+                    RightRail.Opacity = op;
+                    double railH = Math.Max(40.0, curH - 48.0);
+                    RightFill.Height = Math.Max(8.0, railH * clamped);
+                }
+                else if (edge == PadEdge.Top)
+                {
+                    TopRail.Opacity = op;
+                    double railW = Math.Max(40.0, curW - 48.0);
+                    TopFill.Width = Math.Max(8.0, railW * clamped);
+                }
+                else if (edge == PadEdge.Bottom)
+                {
+                    BottomRail.Opacity = op;
+                    double railW = Math.Max(40.0, curW - 48.0);
+                    BottomFill.Width = Math.Max(8.0, railW * clamped);
+                }
+            }
 
-                    HudValueText.Text = valueText ?? string.Empty;
-                    HudValueText.Visibility = showPercentText && !string.IsNullOrEmpty(valueText)
-                        ? Visibility.Visible
-                        : Visibility.Collapsed;
-
-                    HudBarContainer.Visibility = Visibility.Visible;
-                    HudProgressFill.Width = 220.0 * clamped;
-                    HudPill.Opacity = 1.0;
+            if (_pendingShowHud)
+            {
+                HudTagText.Text = _pendingTag ?? "CTRL";
+                HudTitleText.Text = _pendingTitle ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(_pendingSubtitle))
+                {
+                    HudSubtitleText.Text = _pendingSubtitle;
+                    HudSubtitleText.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    HudPill.Opacity = 0.0;
+                    HudSubtitleText.Visibility = Visibility.Collapsed;
                 }
 
-                RestartFadeTimer();
-            }));
+                HudValueText.Text = _pendingValueText ?? string.Empty;
+                HudValueText.Visibility = _pendingShowPercent && !string.IsNullOrEmpty(_pendingValueText)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+                HudBarContainer.Visibility = Visibility.Visible;
+                HudProgressFill.Width = 220.0 * clamped;
+                HudPill.Opacity = 1.0;
+            }
+            else
+            {
+                HudPill.Opacity = 0.0;
+            }
+
+            RestartFadeTimer();
         }
 
         public void ShowCornerFeedback(PadCorner corner, string title, string subtitle)
         {
-            Dispatcher.BeginInvoke(new Action(delegate
+            _renderEpoch++;
+            _pendingFlushScheduled = false;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(delegate
             {
                 if (!IsVisible) Show();
                 EnsurePositionedOnPointerMonitor();
@@ -207,8 +268,10 @@ namespace FinTip.UI
 
             Left = mi.rcWork.Left * scaleX;
             Top = mi.rcWork.Top * scaleY;
-            Width = (mi.rcWork.Right - mi.rcWork.Left) * scaleX;
-            Height = (mi.rcWork.Bottom - mi.rcWork.Top) * scaleY;
+            _overlayWidth = (mi.rcWork.Right - mi.rcWork.Left) * scaleX;
+            _overlayHeight = (mi.rcWork.Bottom - mi.rcWork.Top) * scaleY;
+            Width = _overlayWidth;
+            Height = _overlayHeight;
         }
 
         private void HideAllEdgeRails()
@@ -236,6 +299,7 @@ namespace FinTip.UI
         private void OnFadeTimerTick(object sender, EventArgs e)
         {
             _fadeTimer.Stop();
+            _hasSmoothedLevel = false;
             HideAllEdgeRails();
             HideAllCornerRipples();
             HudPill.Opacity = 0.0;

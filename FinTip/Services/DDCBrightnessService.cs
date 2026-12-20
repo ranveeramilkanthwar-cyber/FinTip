@@ -58,10 +58,6 @@ namespace FinTip.Services
 
         public DDCBrightnessService()
         {
-            double wmiVal;
-            _wmiAvailable = TryReadWmiBrightness(out wmiVal);
-            if (_wmiAvailable) _internalFallbackLevel = wmiVal;
-
             _ddcWorkerThread = new Thread(DdcWorkerLoop)
             {
                 IsBackground = true,
@@ -136,7 +132,7 @@ namespace FinTip.Services
         public BrightnessUpdateResult AdjustBrightnessByDelta(double deltaNormalized, bool followPointerMonitor, bool snapToFivePercent, bool isInitialFrame)
         {
             IntPtr hMon = ResolveTargetMonitor(followPointerMonitor);
-            var target = GetOrProbeMonitor(hMon);
+            var target = TryGetCachedMonitor(hMon);
 
             long now = Environment.TickCount;
             bool stale = unchecked((uint)now - (uint)_lastSlideAdjustTicks) > 450;
@@ -149,24 +145,14 @@ namespace FinTip.Services
                 }
                 else
                 {
-                    double wmiVal;
-                    if (TryReadWmiBrightness(out wmiVal))
-                    {
-                        _wmiAvailable = true;
-                        _internalFallbackLevel = wmiVal;
-                        _liveSlideLevel = wmiVal;
-                    }
-                    else
-                    {
-                        _liveSlideLevel = _internalFallbackLevel;
-                    }
+                    _liveSlideLevel = _internalFallbackLevel;
                 }
             }
             _lastSlideAdjustTicks = now;
 
             _liveSlideLevel = SystemControlService.Clamp01(_liveSlideLevel + deltaNormalized);
             double next = snapToFivePercent ? SystemControlService.QuantizeFivePercent(_liveSlideLevel) : _liveSlideLevel;
-            return SetBrightness(next, followPointerMonitor);
+            return SetBrightnessFast(hMon, target, next);
         }
 
         public BrightnessUpdateResult SetBrightness(double normalizedLevel, bool followPointerMonitor)
@@ -174,7 +160,11 @@ namespace FinTip.Services
             double targetVal = SystemControlService.Clamp01(normalizedLevel);
             IntPtr hMon = ResolveTargetMonitor(followPointerMonitor);
             var target = GetOrProbeMonitor(hMon);
+            return SetBrightnessFast(hMon, target, targetVal);
+        }
 
+        private BrightnessUpdateResult SetBrightnessFast(IntPtr hMon, MonitorTargetCache target, double targetVal)
+        {
             if (target != null)
             {
                 target.LastLevel = targetVal;
@@ -197,9 +187,23 @@ namespace FinTip.Services
             {
                 NormalizedLevel = targetVal,
                 DisplayLabel = target != null ? target.DeviceName : "Built-in Display",
-                BackendName = ddc ? "DDC/CI (External)" : (_wmiAvailable ? "WMI (Internal)" : "Unsupported"),
+                BackendName = ddc ? "DDC/CI (External)" : (_wmiAvailable ? "WMI (Internal)" : "Display HUD"),
                 Supported = ddc || _wmiAvailable
             };
+        }
+
+        private MonitorTargetCache TryGetCachedMonitor(IntPtr hMon)
+        {
+            if (hMon == IntPtr.Zero) return null;
+            lock (_sync)
+            {
+                MonitorTargetCache cached;
+                if (_monitorCache.TryGetValue(hMon, out cached) && cached.IsInitialized)
+                {
+                    return cached;
+                }
+            }
+            return null;
         }
 
         private IntPtr ResolveTargetMonitor(bool followPointerMonitor)
@@ -297,6 +301,25 @@ namespace FinTip.Services
 
         private void DdcWorkerLoop()
         {
+            // Pre-warm WMI and primary monitor DDC probe off the UI thread
+            try
+            {
+                double wmiVal;
+                if (TryReadWmiBrightness(out wmiVal))
+                {
+                    _wmiAvailable = true;
+                    _internalFallbackLevel = wmiVal;
+                }
+                IntPtr primaryMon = ResolveTargetMonitor(false);
+                if (primaryMon != IntPtr.Zero)
+                {
+                    GetOrProbeMonitor(primaryMon);
+                }
+            }
+            catch { }
+
+            long lastWmiPollTicks = Environment.TickCount;
+
             while (!_disposed)
             {
                 _wakeWorker.WaitOne(200);
@@ -304,12 +327,31 @@ namespace FinTip.Services
 
                 IntPtr hMon;
                 double level;
+                bool hasWrite;
                 lock (_sync)
                 {
-                    if (!_hasPendingWrite) continue;
+                    hasWrite = _hasPendingWrite;
                     hMon = _pendingHMonitor;
                     level = _pendingNormalizedLevel;
                     _hasPendingWrite = false;
+                }
+
+                if (!hasWrite)
+                {
+                    // Refresh WMI brightness gently while idle so external hotkeys stay in sync
+                    long now = Environment.TickCount;
+                    if (_wmiAvailable &&
+                        unchecked((uint)now - (uint)lastWmiPollTicks) > 2500 &&
+                        unchecked((uint)now - (uint)_lastSlideAdjustTicks) > 1200)
+                    {
+                        lastWmiPollTicks = now;
+                        double wmiVal;
+                        if (TryReadWmiBrightness(out wmiVal))
+                        {
+                            _internalFallbackLevel = wmiVal;
+                        }
+                    }
+                    continue;
                 }
 
                 var target = GetOrProbeMonitor(hMon);
