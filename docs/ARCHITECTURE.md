@@ -1,6 +1,6 @@
-# BrinkPad — System Architecture & Technical Reference
+# FinTip — System Architecture & Technical Reference
 
-This document details the architecture, folder layout, Windows OS integration boundaries, gesture state machine, and cryptographic protection layer of **BrinkPad**.
+This document details the architecture, folder layout, Windows OS integration boundaries, gesture state machine, and cryptographic protection layer of **FinTip**.
 
 ![System Architecture & Encryption Flow](architecture_pipeline.png)
 
@@ -14,26 +14,26 @@ This document details the architecture, folder layout, Windows OS integration bo
 ├── .gitattributes                         # Deterministic CRLF/LF line endings for cross-machine SHA-256 parity
 ├── .gitignore                             # Excludes build intermediates (bin/, obj/, *.pdb) & local secrets
 ├── CHECKSUMS.sha256                       # SHA-256 integrity manifest for all tracked project files
-├── BrinkPad.sln                           # Visual Studio / MSBuild solution
-├── Start-BrinkPad.bat                     # Portable auto-build & tray launcher
+├── FinTip.sln                             # Visual Studio / MSBuild solution
+├── Start-FinTip.bat                       # Portable auto-build & tray launcher
 ├── Enable-Startup.bat                     # Portable Windows Task Manager startup registration
 ├── Disable-Startup.bat                    # Clean removal from Windows startup
 ├── Build-And-Test.bat                     # Portable Release|x64 rebuild + unit test runner
 ├── README.md                              # Project overview & quick start
 ├── docs/
 │   ├── ARCHITECTURE.md                    # This technical reference
-│   ├── brinkpad_gestures_guide.png        # Touch zone, corner & cursor-protection diagram
+│   ├── fintip_gestures_guide.png          # Touch zone, corner & cursor-protection diagram
 │   ├── dashboard_ui_overview.png          # UI dashboard, tray popover & screen HUD overview
 │   └── architecture_pipeline.png          # Pipeline, cryptography & CI workflow diagram
-├── BrinkPad/
-│   ├── BrinkPad.csproj                    # WPF .NET Framework 4.8 project (zero external NuGet deps)
+├── FinTip/
+│   ├── FinTip.csproj                      # WPF .NET Framework 4.8 project (zero external NuGet deps)
 │   ├── App.xaml / App.xaml.cs             # Single-instance mutex, wake-to-settings event, lifecycle, watchdog
 │   ├── app.manifest                       # Per-Monitor V2 DPI awareness & asInvoker execution level
 │   ├── Properties/AssemblyInfo.cs         # PE metadata for Task Manager Startup Apps display
-│   ├── Resources/BrinkPad.ico             # Multi-resolution tray & executable icon
+│   ├── Resources/FinTip.ico               # Multi-resolution tray & executable icon
 │   ├── Models/
 │   │   ├── GestureModels.cs               # Enums, TouchFrame, EventArgs, MediaTimelineMath
-│   │   └── ProfileConfig.cs               # AppProfile, DeadZoneSettings, ThemeSettings, BrinkConfig
+│   │   └── ProfileConfig.cs               # AppProfile, DeadZoneSettings, ThemeSettings, FinTipConfig
 │   ├── Input/
 │   │   ├── NativeMethods.cs               # x64-aligned Win32 P/Invoke structs (RID_DEVICE_INFO Size=32, HIDP_*)
 │   │   ├── PrecisionTouchpadReader.cs     # Raw Input (0x0D/0x05) & hid.dll preparsed multi-contact parser
@@ -42,7 +42,7 @@ This document details the architecture, folder layout, Windows OS integration bo
 │   │   └── GestureEngine.cs               # Deterministic edge/corner/palm/axis-lock state machine
 │   ├── Services/
 │   │   ├── ProfileStore.cs                # JSON persistence, v1->v2 migration, startup & portable seed support
-│   │   ├── ConfigCryptoService.cs         # AES-256-CBC + HMAC-SHA256 (.brinkenc), PBKDF2-SHA256, DPAPI, SHA-256
+│   │   ├── ConfigCryptoService.cs         # AES-256-CBC + HMAC-SHA256 (.fintipenc), PBKDF2-SHA256, DPAPI, SHA-256
 │   │   ├── SystemControlService.cs        # WASAPI active audio tracking, smooth sub-percent volume, key chords
 │   │   ├── DDCBrightnessService.cs        # WMI internal panel + coalesced background dxva2.dll DDC/CI (VCP 0x10)
 │   │   ├── MediaControlService.cs         # Windows SMTC live +/-10s step seek + quick-swipe track skip
@@ -54,7 +54,7 @@ This document details the architecture, folder layout, Windows OS integration bo
 │       ├── SettingsWindow.xaml(.cs)       # Tabbed settings, live touchpad visualizer/simulator & diagnostics
 │       └── TrayIconManager.cs             # NotifyIcon menu & status tooltip manager
 └── Tests/
-    ├── BrinkPad.Tests.cs                  # 18 automated unit tests covering gesture math, audio & crypto
+    ├── FinTip.Tests.cs                    # 18 automated unit tests covering gesture math, audio & crypto
     └── Run-Tests.ps1                      # Zero-dependency PowerShell + C# compilation test runner
 ```
 
@@ -89,7 +89,7 @@ This document details the architecture, folder layout, Windows OS integration bo
 
 ## 4. Configuration Encryption & Integrity (`ConfigCryptoService`)
 
-- **Authenticated Encrypted Exports (`.brinkenc`):**
+- **Authenticated Encrypted Exports (`.fintipenc`):**
   - Uses `Rfc2898DeriveBytes` (**PBKDF2-SHA256**, `100,000` iterations, random 128-bit salt) to derive separate 256-bit AES encryption and 256-bit HMAC keys.
   - Encrypts JSON configuration with **AES-256-CBC** (random 128-bit IV, PKCS7) and signs `(salt || iv || ciphertext)` with **HMAC-SHA256** (Encrypt-then-MAC, verified via constant-time `FixedTimeEquals` before decryption).
   - Embeds a **SHA-256** plaintext digest inside the JSON envelope to verify end-to-end payload integrity.

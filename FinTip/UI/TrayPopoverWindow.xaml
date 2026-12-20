@@ -1,0 +1,95 @@
+<Window x:Class="FinTip.UI.TrayPopoverWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FinTip Quick Controls"
+        Width="336"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        Deactivated="OnWindowDeactivated">
+    <Border CornerRadius="14" Background="#F5111827" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="16">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="20" ShadowDepth="4" Color="#000000" Opacity="0.5"/>
+        </Border.Effect>
+        <StackPanel>
+            <!-- Header -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="FinTip" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <TextBlock x:Name="StatusText" Text="Active • Default (Global)" FontSize="11.5" Foreground="#38BDF8"/>
+                </StackPanel>
+                <Button x:Name="SettingsBtn" Grid.Column="1" Content="Settings" Padding="10,5" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" Click="OnOpenSettingsClick"/>
+            </Grid>
+
+            <!-- Pause Pills -->
+            <TextBlock Text="PAUSE GESTURES" FontSize="10" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,6"/>
+            <UniformGrid Columns="5" Margin="0,0,0,14">
+                <Button x:Name="ResumeBtn" Content="Active" Margin="0,0,4,0" Padding="4,6" FontSize="11" Background="#0284C7" Foreground="#FFFFFF" BorderThickness="0" Click="OnResumeClick"/>
+                <Button Content="15m" Margin="0,0,4,0" Padding="4,6" FontSize="11" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Click="OnPause15Click"/>
+                <Button Content="1h" Margin="0,0,4,0" Padding="4,6" FontSize="11" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Click="OnPause60Click"/>
+                <Button Content="Wake" Margin="0,0,4,0" Padding="4,6" FontSize="11" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Click="OnPauseWakeClick"/>
+                <Button Content="Pause" Padding="4,6" FontSize="11" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Click="OnPauseIndefClick"/>
+            </UniformGrid>
+
+            <!-- Profile Selector -->
+            <TextBlock Text="PROFILE" FontSize="10" FontWeight="Bold" Foreground="#94A3B8" Margin="0,0,0,4"/>
+            <ComboBox x:Name="ProfileCombo" Margin="0,0,0,14" SelectionChanged="OnProfileSelectionChanged"/>
+
+            <!-- Quick Hardware Sliders -->
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Master Volume" FontSize="12" Foreground="#E2E8F0"/>
+                <TextBlock x:Name="VolumeValText" Grid.Column="1" Text="50%" FontSize="12" Foreground="#94A3B8"/>
+            </Grid>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" ValueChanged="OnVolumeSliderChanged"/>
+                <Button x:Name="MuteBtn" Grid.Column="1" Content="Mute" Margin="8,0,0,0" Padding="8,2" FontSize="11" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Click="OnMuteClick"/>
+            </Grid>
+
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BrightnessLabel" Text="Display Brightness" FontSize="12" Foreground="#E2E8F0"/>
+                <TextBlock x:Name="BrightnessValText" Grid.Column="1" Text="70%" FontSize="12" Foreground="#94A3B8"/>
+            </Grid>
+            <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="100" Margin="0,0,0,12" ValueChanged="OnBrightnessSliderChanged"/>
+
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BacklightLabel" Text="Keyboard Backlight" FontSize="12" Foreground="#E2E8F0"/>
+                <TextBlock x:Name="BacklightValText" Grid.Column="1" Text="50%" FontSize="12" Foreground="#94A3B8"/>
+            </Grid>
+            <Slider x:Name="BacklightSlider" Minimum="0" Maximum="100" Margin="0,0,0,14" ValueChanged="OnBacklightSliderChanged"/>
+
+            <!-- Footer -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button Content="Live Pad &amp; Diagnostics" HorizontalAlignment="Left" Padding="10,5" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#334155" Click="OnOpenSimulatorClick"/>
+                <Button Grid.Column="1" Content="Quit" Padding="12,5" Background="#7F1D1D" Foreground="#FEE2E2" BorderThickness="0" Click="OnQuitClick"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

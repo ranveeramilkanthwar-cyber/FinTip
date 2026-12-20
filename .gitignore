@@ -1,13 +1,13 @@
 # Build outputs & local symbols (prevent local machine path leakage in PDB/obj)
-BrinkPad/bin/
-BrinkPad/obj/
+FinTip/bin/
+FinTip/obj/
 *.pdb
 *.user
 *.suo
 .vs/
 
 # User-specific local/portable runtime configs & encrypted exports
-brinkpad.portable.json
-*.brinkenc
+fintip.portable.json
+*.fintipenc
 *.log
 *.tmp
