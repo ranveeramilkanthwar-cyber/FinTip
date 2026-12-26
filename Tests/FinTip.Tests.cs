@@ -471,6 +471,8 @@ namespace FinTip.Tests
             {
                 var v1 = FinTipConfig.CreateDefault();
                 v1.ConfigVersion = 1;
+                v1.NormalSensitivity = 1.0;
+                v1.PreciseSensitivity = 0.35;
                 v1.DeadZones.EdgeWidthRatio = 0.09;
                 v1.DeadZones.CornerZoneRatio = 0.16;
                 v1.DeadZones.SlideActivationTravel = 0.025;
@@ -481,9 +483,11 @@ namespace FinTip.Tests
 
                 var store = new ProfileStore(tempFile);
                 store.Load();
-                Assert(store.Config.ConfigVersion == 2, "Expected v1 config migrated to v2");
+                Assert(store.Config.ConfigVersion == 3, "Expected v1 config migrated to v3");
                 AssertNear(store.Config.DeadZones.EdgeWidthRatio, 0.045, 0.0001, "Migrated EdgeWidthRatio");
                 AssertNear(store.Config.DeadZones.CornerZoneRatio, 0.10, 0.0001, "Migrated CornerZoneRatio");
+                AssertNear(store.Config.NormalSensitivity, 1.30, 0.0001, "Migrated NormalSensitivity");
+                AssertNear(store.Config.PreciseSensitivity, 0.50, 0.0001, "Migrated PreciseSensitivity");
             }
             finally
             {

@@ -48,8 +48,8 @@ namespace FinTip.Input
 
         private AppProfile _activeProfile = AppProfile.CreateDefault();
         private DeadZoneSettings _deadZones = new DeadZoneSettings();
-        private double _normalSensitivity = 1.0;
-        private double _preciseSensitivity = 0.35;
+        private double _normalSensitivity = 1.30;
+        private double _preciseSensitivity = 0.50;
         private bool _isPaused;
         private bool _isFullscreenSuppressed;
         private bool _pointerHeld;
@@ -90,8 +90,8 @@ namespace FinTip.Input
         {
             _activeProfile = activeProfile ?? AppProfile.CreateDefault();
             _deadZones = deadZones ?? new DeadZoneSettings();
-            _normalSensitivity = normalSensitivity > 0.05 ? normalSensitivity : 1.0;
-            _preciseSensitivity = preciseSensitivity > 0.05 ? preciseSensitivity : 0.35;
+            _normalSensitivity = normalSensitivity > 0.05 ? normalSensitivity : 1.30;
+            _preciseSensitivity = preciseSensitivity > 0.05 ? preciseSensitivity : 0.50;
             _isPaused = isPaused;
             _isFullscreenSuppressed = isFullscreenSuppressed;
 

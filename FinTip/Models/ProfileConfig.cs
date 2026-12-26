@@ -343,15 +343,15 @@ namespace FinTip.Models
 
         public FinTipConfig()
         {
-            ConfigVersion = 2;
+            ConfigVersion = 3;
             LaunchAtStartup = false;
             AutoSwitchAppProfiles = true;
             DisableInFullscreenApps = false;
             ActiveManualProfileId = "default";
             HapticDetents = HapticDetentMode.QuartersAndEnds;
             EnableSubtleAudioTickFallback = false;
-            NormalSensitivity = 1.0;
-            PreciseSensitivity = 0.35;
+            NormalSensitivity = 1.30;
+            PreciseSensitivity = 0.50;
             DeadZones = new DeadZoneSettings();
             Theme = new ThemeSettings();
             Profiles = new List<AppProfile>();

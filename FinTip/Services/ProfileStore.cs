@@ -306,22 +306,34 @@ namespace FinTip.Services
 
         private static bool MigrateLegacyConfig(FinTipConfig cfg)
         {
-            if (cfg == null || cfg.ConfigVersion >= 2) return false;
-            cfg.ConfigVersion = 2;
-            // Upgrade v1 wide thresholds to non-intrusive outer-rim defaults
-            if (cfg.DeadZones == null)
+            if (cfg == null || cfg.ConfigVersion >= 3) return false;
+
+            if (cfg.ConfigVersion < 2)
             {
-                cfg.DeadZones = new DeadZoneSettings();
+                // Upgrade v1 wide thresholds to non-intrusive outer-rim defaults
+                if (cfg.DeadZones == null)
+                {
+                    cfg.DeadZones = new DeadZoneSettings();
+                }
+                else
+                {
+                    if (Math.Abs(cfg.DeadZones.EdgeWidthRatio - 0.09) < 0.001) cfg.DeadZones.EdgeWidthRatio = 0.045;
+                    if (Math.Abs(cfg.DeadZones.CornerZoneRatio - 0.16) < 0.001) cfg.DeadZones.CornerZoneRatio = 0.10;
+                    if (Math.Abs(cfg.DeadZones.SlideActivationTravel - 0.025) < 0.001) cfg.DeadZones.SlideActivationTravel = 0.045;
+                    if (Math.Abs(cfg.DeadZones.AxisLockRatio - 1.6) < 0.001) cfg.DeadZones.AxisLockRatio = 2.2;
+                    if (cfg.DeadZones.DwellThresholdMs == 35) cfg.DeadZones.DwellThresholdMs = 45;
+                    if (Math.Abs(cfg.DeadZones.CornerMaxJitter - 0.06) < 0.001) cfg.DeadZones.CornerMaxJitter = 0.045;
+                }
             }
-            else
+
+            if (cfg.ConfigVersion < 3)
             {
-                if (Math.Abs(cfg.DeadZones.EdgeWidthRatio - 0.09) < 0.001) cfg.DeadZones.EdgeWidthRatio = 0.045;
-                if (Math.Abs(cfg.DeadZones.CornerZoneRatio - 0.16) < 0.001) cfg.DeadZones.CornerZoneRatio = 0.10;
-                if (Math.Abs(cfg.DeadZones.SlideActivationTravel - 0.025) < 0.001) cfg.DeadZones.SlideActivationTravel = 0.045;
-                if (Math.Abs(cfg.DeadZones.AxisLockRatio - 1.6) < 0.001) cfg.DeadZones.AxisLockRatio = 2.2;
-                if (cfg.DeadZones.DwellThresholdMs == 35) cfg.DeadZones.DwellThresholdMs = 45;
-                if (Math.Abs(cfg.DeadZones.CornerMaxJitter - 0.06) < 0.001) cfg.DeadZones.CornerMaxJitter = 0.045;
+                // Slightly increase default normal & precise sliding sensitivity
+                if (Math.Abs(cfg.NormalSensitivity - 1.0) < 0.001) cfg.NormalSensitivity = 1.30;
+                if (Math.Abs(cfg.PreciseSensitivity - 0.35) < 0.001) cfg.PreciseSensitivity = 0.50;
             }
+
+            cfg.ConfigVersion = 3;
             return true;
         }
 

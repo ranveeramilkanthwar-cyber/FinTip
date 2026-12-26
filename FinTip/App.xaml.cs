@@ -311,10 +311,10 @@ namespace FinTip
                 }
                 case EdgeAction.KeyboardBacklight:
                 {
-                    double level = _backlight.AdjustByDelta(e.DeltaNormalized, e.SnapToFivePercent);
+                    double level = _backlight.AdjustByDelta(e.DeltaNormalized, e.SnapToFivePercent, e.IsInitialFrame);
                     _haptics.EvaluateDetent(level, _store.Config.HapticDetents, _store.Config.EnableSubtleAudioTickFallback);
                     int pct = (int)Math.Round(level * 100.0);
-                    string sub = _backlight.IsHardwareSupported ? _backlight.BackendDescription : "Virtual HUD (OEM ACPI backlight not exposed)";
+                    string sub = _backlight.IsHardwareSupported ? _backlight.BackendDescription : "Virtual HUD (OEM backlight not exposed)";
                     _overlay.ShowEdgeFeedback(e.Edge, "KBD", "Keyboard Lighting", sub, level, pct + "%", true, showPct);
                     break;
                 }
@@ -417,6 +417,7 @@ namespace FinTip
             if (_appMonitor != null) _appMonitor.Dispose();
             if (_touchpad != null) _touchpad.Dispose();
             if (_brightness != null) _brightness.Dispose();
+            if (_backlight != null) _backlight.Dispose();
             if (_systemControl != null) _systemControl.Dispose();
             if (_tray != null) _tray.Dispose();
             if (_showSettingsWaitHandle != null)
